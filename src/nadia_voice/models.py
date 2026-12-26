@@ -20,9 +20,41 @@ WHISPER_TINY_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     "sherpa-onnx-whisper-tiny.en.tar.bz2"
 )
+WHISPER_BASE_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-whisper-base.en.tar.bz2"
+)
+WHISPER_DISTIL_SMALL_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-whisper-distil-small.en.tar.bz2"
+)
+WHISPER_SMALL_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-whisper-small.en.tar.bz2"
+)
+MOONSHINE_BASE_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-moonshine-base-en-int8.tar.bz2"
+)
+PARAKEET_TDT_110M_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2"
+)
 PIPER_LESSAC_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     "vits-piper-en_US-lessac-low-int8.tar.bz2"
+)
+PIPER_KRISTIN_MEDIUM_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_US-kristin-medium-int8.tar.bz2"
+)
+PIPER_AMY_MEDIUM_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_US-amy-medium.tar.bz2"
+)
+KOKORO_EN_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "kokoro-int8-multi-lang-v1_0.tar.bz2"
 )
 PIPER_LEXICON_EN_US_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt"
@@ -33,23 +65,154 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "url": SILERO_VAD_URL,
         "archive": False,
         "filename": "silero_vad.onnx",
+        "kind": "vad",
+        "min_tier": "4gb",
     },
+    # --- 4 GB defaults (unchanged) ---
     "moonshine-tiny": {
         "url": MOONSHINE_TINY_URL,
         "archive": True,
         "dir_name": "sherpa-onnx-moonshine-tiny-en-int8",
+        "kind": "stt",
+        "engine": "moonshine",
+        "min_tier": "4gb",
     },
     "whisper-tiny": {
         "url": WHISPER_TINY_URL,
         "archive": True,
         "dir_name": "sherpa-onnx-whisper-tiny.en",
+        "kind": "stt",
+        "engine": "whisper",
+        "min_tier": "4gb",
     },
     "piper-lessac": {
         "url": PIPER_LESSAC_URL,
         "archive": True,
         "dir_name": "vits-piper-en_US-lessac-low-int8",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "4gb",
+    },
+    # --- Upgraded STT sidecars (8 GB / 16 GB+) ---
+    "moonshine-base": {
+        "url": MOONSHINE_BASE_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-moonshine-base-en-int8",
+        "kind": "stt",
+        "engine": "moonshine",
+        "min_tier": "8gb",
+    },
+    "whisper-base": {
+        "url": WHISPER_BASE_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-whisper-base.en",
+        "kind": "stt",
+        "engine": "whisper",
+        "min_tier": "8gb",
+    },
+    "parakeet-tdt-110m": {
+        "url": PARAKEET_TDT_110M_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8",
+        "kind": "stt",
+        "engine": "nemo_ctc",
+        "min_tier": "8gb",
+    },
+    "whisper-distil-small": {
+        "url": WHISPER_DISTIL_SMALL_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-whisper-distil-small.en",
+        "kind": "stt",
+        "engine": "whisper",
+        "min_tier": "12-16gb",
+    },
+    "whisper-small": {
+        "url": WHISPER_SMALL_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-whisper-small.en",
+        "kind": "stt",
+        "engine": "whisper",
+        "min_tier": "16gb+",
+    },
+    # --- Upgraded Natural TTS sidecars (8 GB / 16 GB+) ---
+    "piper-kristin-medium": {
+        "url": PIPER_KRISTIN_MEDIUM_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_US-kristin-medium-int8",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "8gb",
+    },
+    "piper-amy-medium": {
+        "url": PIPER_AMY_MEDIUM_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_US-amy-medium",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "8gb",
+    },
+    "kokoro-en": {
+        "url": KOKORO_EN_URL,
+        "archive": True,
+        "dir_name": "kokoro-int8-multi-lang-v1_0",
+        "kind": "tts",
+        "engine": "kokoro",
+        "needs_lexicon": False,
+        "min_tier": "12-16gb",
     },
 }
+
+_TTS_AUTO_PREFERENCE: tuple[str, ...] = (
+    "kokoro-en",
+    "piper-amy-medium",
+    "piper-kristin-medium",
+    "piper-lessac",
+)
+
+_STT_AUTO_PREFERENCE: tuple[str, ...] = (
+    "whisper-small",
+    "whisper-distil-small",
+    "moonshine-base",
+    "parakeet-tdt-110m",
+    "whisper-base",
+    "moonshine-tiny",
+    "whisper-tiny",
+)
+
+
+def select_voice_profile(ram_tier: str) -> dict[str, Any]:
+    """Select the recommended STT/TTS sidecars and residency policy for a RAM tier."""
+    tier = ram_tier.strip().lower()
+    if tier in {"12-16gb", "16gb", "16gb+"}:
+        return {
+            "ram_tier": tier,
+            "stt_id": "whisper-distil-small",
+            "stt_engine": "whisper",
+            "tts_id": "kokoro-en",
+            "tts_engine": "kokoro",
+            "keep_stt_warm": True,
+        }
+    if tier == "8gb":
+        return {
+            "ram_tier": tier,
+            "stt_id": "whisper-base",
+            "stt_engine": "whisper",
+            "tts_id": "piper-kristin-medium",
+            "tts_engine": "vits",
+            "keep_stt_warm": False,
+        }
+    # Preserve the original 4 GB minimal default strictly unchanged.
+    return {
+        "ram_tier": "4gb",
+        "stt_id": "moonshine-tiny",
+        "stt_engine": "moonshine",
+        "tts_id": "piper-lessac",
+        "tts_engine": "vits",
+        "keep_stt_warm": False,
+    }
 
 
 def default_sidecars_dir() -> Path:
@@ -88,8 +251,9 @@ class VoiceSidecarManager:
             return _download_file(spec["url"], target)
 
         target_dir = self.sidecars_dir / spec["dir_name"]
+        needs_lexicon = bool(spec.get("needs_lexicon", False))
         if target_dir.is_dir() and any(target_dir.rglob("*.onnx")):
-            if sidecar_id == "piper-lessac" and not any(target_dir.rglob("*lexicon*.txt")):
+            if needs_lexicon and not any(target_dir.rglob("*lexicon*.txt")):
                 _download_file(PIPER_LEXICON_EN_US_URL, target_dir / "lexicon-en-us.txt")
             return target_dir
 
@@ -108,40 +272,72 @@ class VoiceSidecarManager:
             archive_path.unlink(missing_ok=True)
 
         if not target_dir.is_dir():
-            # Some archives omit exact int8 suffix on root folder name
+            prefix = spec["dir_name"].split("-low")[0].split("-medium")[0]
             matches = [
                 p for p in self.sidecars_dir.iterdir()
-                if p.is_dir() and spec["dir_name"].split("-low")[0] in p.name
+                if p.is_dir() and prefix in p.name
             ]
             if matches:
                 resolved = matches[0]
-                if sidecar_id == "piper-lessac" and not any(resolved.rglob("*lexicon*.txt")):
+                if needs_lexicon and not any(resolved.rglob("*lexicon*.txt")):
                     _download_file(PIPER_LEXICON_EN_US_URL, resolved / "lexicon-en-us.txt")
                 return resolved
-        if sidecar_id == "piper-lessac" and not any(target_dir.rglob("*lexicon*.txt")):
+        if needs_lexicon and not any(target_dir.rglob("*lexicon*.txt")):
             _download_file(PIPER_LEXICON_EN_US_URL, target_dir / "lexicon-en-us.txt")
         return target_dir
 
-    def ensure_default_stack(self, stt: str = "moonshine-tiny") -> dict[str, Path]:
+    def ensure_default_stack(
+        self,
+        stt: str = "moonshine-tiny",
+        tts: str = "piper-lessac",
+    ) -> dict[str, Path]:
         return {
             "vad": self.ensure_sidecar("silero-vad"),
             "stt": self.ensure_sidecar(stt),
-            "tts": self.ensure_sidecar("piper-lessac"),
+            "tts": self.ensure_sidecar(tts),
         }
+
+    def ensure_tier_stack(self, ram_tier: str) -> dict[str, Path]:
+        """Ensure Silero VAD plus the recommended STT/TTS sidecars for a RAM tier."""
+        prof = select_voice_profile(ram_tier)
+        return self.ensure_default_stack(stt=prof["stt_id"], tts=prof["tts_id"])
 
     def resolve_vad_path(self) -> Path | None:
         p = self.sidecars_dir / "silero_vad.onnx"
         return p if p.is_file() else None
 
     def resolve_stt_dir(self, engine: str = "moonshine") -> Path | None:
-        key = "moonshine-tiny" if engine == "moonshine" else "whisper-tiny"
-        p = self.sidecars_dir / SIDECAR_SPECS[key]["dir_name"]
+        key = engine.strip().lower()
+        if key == "auto":
+            for cand in _STT_AUTO_PREFERENCE:
+                p = self.sidecars_dir / SIDECAR_SPECS[cand]["dir_name"]
+                if p.is_dir() and any(p.rglob("*.onnx")):
+                    return p
+            return None
+        if key == "moonshine":
+            key = "moonshine-tiny"
+        elif key == "whisper":
+            key = "whisper-tiny"
+        spec = SIDECAR_SPECS.get(key)
+        if spec is None or spec.get("kind") != "stt":
+            return None
+        p = self.sidecars_dir / spec["dir_name"]
         return p if p.is_dir() and any(p.rglob("*.onnx")) else None
 
-    def resolve_tts_dir(self) -> Path | None:
-        target = self.sidecars_dir / SIDECAR_SPECS["piper-lessac"]["dir_name"]
-        if target.is_dir() and any(target.rglob("*.onnx")):
-            return target
+    def resolve_tts_dir(self, tts_id: str = "piper-lessac") -> Path | None:
+        key = tts_id.strip().lower()
+        if key == "auto":
+            for cand in _TTS_AUTO_PREFERENCE:
+                p = self.sidecars_dir / SIDECAR_SPECS[cand]["dir_name"]
+                if p.is_dir() and any(p.rglob("*.onnx")):
+                    return p
+            return None
+        spec = SIDECAR_SPECS.get(key)
+        if spec is not None and spec.get("kind") == "tts":
+            target = self.sidecars_dir / spec["dir_name"]
+            if target.is_dir() and any(target.rglob("*.onnx")):
+                return target
+            return None
         for p in self.sidecars_dir.glob("vits-piper-*"):
             if p.is_dir() and any(p.rglob("*.onnx")):
                 return p

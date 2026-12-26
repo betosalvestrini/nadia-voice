@@ -6,11 +6,29 @@ import io
 import re
 import time
 import wave
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
 _SENTENCE_END_RE = re.compile(r"([.!?]+[\"'”’)]*\s+|\n+)")
+_MD_BOLD_ITALIC_RE = re.compile(r"[*_`~]+")
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+", flags=re.M)
+_MD_BULLET_RE = re.compile(r"^\s*[-*•]\s+", flags=re.M)
+_CITATION_RE = re.compile(r"\s*\[\d+\]")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+def clean_for_speech(text: str) -> str:
+    """Strip markdown syntax and inline citation tags so TTS sounds natural."""
+    cleaned = _MD_LINK_RE.sub(r"\1", text)
+    cleaned = _CITATION_RE.sub("", cleaned)
+    cleaned = _MD_HEADING_RE.sub("", cleaned)
+    cleaned = _MD_BULLET_RE.sub("", cleaned)
+    cleaned = _MD_BOLD_ITALIC_RE.sub("", cleaned)
+    cleaned = re.sub(r"\bN\.A\.D\.I\.A\.?", "Nadia", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bMCU\b", "M C U", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
 
 
 def split_sentences(token_stream: Iterable[str], min_chars: int = 8) -> Iterator[str]:
@@ -73,13 +91,30 @@ def _concat_samples_to_wav(chunks: list[list[float]], sample_rate: int, output_p
     return out
 
 
-class PiperOnnxTts:
-    """CPU-first Piper VITS ONNX text-to-speech engine backed by sherpa-onnx."""
+def detect_tts_engine(model_dir: Path) -> str:
+    """Auto-detect whether a local TTS directory is a Kokoro or Piper VITS model."""
+    d = Path(model_dir)
+    if any(d.rglob("voices.bin")):
+        return "kokoro"
+    return "vits"
 
-    def __init__(self, model_dir: Path, num_threads: int = 2, speed: float = 1.0) -> None:
+
+class SherpaOnnxTts:
+    """CPU-first ONNX text-to-speech engine supporting Piper VITS and Kokoro-82M INT8."""
+
+    def __init__(
+        self,
+        model_dir: Path,
+        num_threads: int = 2,
+        speed: float = 1.0,
+        speaker_id: int = 0,
+        engine: str = "auto",
+    ) -> None:
         self.model_dir = Path(model_dir)
         self.num_threads = num_threads
         self.speed = speed
+        self.speaker_id = speaker_id
+        self.engine = detect_tts_engine(self.model_dir) if engine == "auto" else engine
         self._tts: Any = None
 
     def _ensure_loaded(self) -> Any:
@@ -87,7 +122,9 @@ class PiperOnnxTts:
             return self._tts
         import sherpa_onnx
 
-        onnx_files = sorted(self.model_dir.rglob("*.onnx"))
+        onnx_files = sorted(self.model_dir.rglob("*.int8.onnx")) or sorted(
+            self.model_dir.rglob("*.onnx")
+        )
         if not onnx_files:
             raise FileNotFoundError(f"No .onnx voice model found under {self.model_dir}")
         tokens_files = sorted(self.model_dir.rglob("tokens.txt"))
@@ -95,20 +132,54 @@ class PiperOnnxTts:
             raise FileNotFoundError(f"No tokens.txt found under {self.model_dir}")
         data_dirs = [p for p in self.model_dir.rglob("espeak-ng-data") if p.is_dir()]
         data_dir = str(data_dirs[0]) if data_dirs else ""
-        lex_files = sorted(self.model_dir.rglob("*lexicon*.txt"))
-        lexicon = str(lex_files[0]) if lex_files else ""
 
-        vits_cfg = sherpa_onnx.OfflineTtsVitsModelConfig(
-            model=str(onnx_files[0]),
-            tokens=str(tokens_files[0]),
-            lexicon=lexicon,
-            data_dir=data_dir,
-        )
-        model_cfg = sherpa_onnx.OfflineTtsModelConfig(
-            vits=vits_cfg,
-            num_threads=self.num_threads,
-            provider="cpu",
-        )
+        if self.engine == "kokoro":
+            voices_files = sorted(self.model_dir.rglob("voices.bin"))
+            if not voices_files:
+                raise FileNotFoundError(f"No voices.bin found for Kokoro under {self.model_dir}")
+            lex_us = sorted(self.model_dir.rglob("lexicon-us-en.txt"))
+            lex_gb = sorted(self.model_dir.rglob("lexicon-gb-en.txt"))
+            lex_any = sorted(self.model_dir.rglob("*lexicon*.txt"))
+            if lex_us and lex_gb:
+                lexicon = f"{lex_us[0]},{lex_gb[0]}"
+            elif lex_us:
+                lexicon = str(lex_us[0])
+            elif lex_gb:
+                lexicon = str(lex_gb[0])
+            else:
+                lexicon = str(lex_any[0]) if lex_any else ""
+            dict_dirs = [
+                p for p in self.model_dir.rglob("dict") if p.is_dir() and "espeak" not in p.name
+            ]
+            dict_dir = str(dict_dirs[0]) if dict_dirs else ""
+            kokoro_cfg = sherpa_onnx.OfflineTtsKokoroModelConfig(
+                model=str(onnx_files[0]),
+                voices=str(voices_files[0]),
+                tokens=str(tokens_files[0]),
+                lexicon=lexicon,
+                data_dir=data_dir,
+                dict_dir=dict_dir,
+                lang="en",
+            )
+            model_cfg = sherpa_onnx.OfflineTtsModelConfig(
+                kokoro=kokoro_cfg,
+                num_threads=self.num_threads,
+                provider="cpu",
+            )
+        else:
+            lex_files = sorted(self.model_dir.rglob("*lexicon*.txt"))
+            lexicon = str(lex_files[0]) if lex_files else ""
+            vits_cfg = sherpa_onnx.OfflineTtsVitsModelConfig(
+                model=str(onnx_files[0]),
+                tokens=str(tokens_files[0]),
+                lexicon=lexicon,
+                data_dir=data_dir,
+            )
+            model_cfg = sherpa_onnx.OfflineTtsModelConfig(
+                vits=vits_cfg,
+                num_threads=self.num_threads,
+                provider="cpu",
+            )
         tts_cfg = sherpa_onnx.OfflineTtsConfig(model=model_cfg)
         self._tts = sherpa_onnx.OfflineTts(tts_cfg)
         return self._tts
@@ -118,8 +189,9 @@ class PiperOnnxTts:
     ) -> tuple[Path, float, float, float]:
         """Synthesize text to WAV. Returns (path, synth_ms, audio_s, tts_rtf)."""
         tts = self._ensure_loaded()
+        spoken = clean_for_speech(text) or text.strip()
         t0 = time.perf_counter()
-        audio = tts.generate(text, sid=0, speed=self.speed)
+        audio = tts.generate(spoken, sid=self.speaker_id, speed=self.speed)
         synth_s = max(time.perf_counter() - t0, 1e-6)
         samples = list(audio.samples)
         sr = int(audio.sample_rate)
@@ -135,6 +207,7 @@ class PiperOnnxTts:
         self,
         token_stream: Iterable[str],
         output_path: Path | None = None,
+        on_chunk: Callable[[list[float], int], None] | None = None,
     ) -> tuple[str, Path | None, dict[str, Any]]:
         """Stream LLM tokens into sentence-by-sentence TTS, timing first audio."""
         tts = self._ensure_loaded()
@@ -144,12 +217,15 @@ class PiperOnnxTts:
         total_audio_s = 0.0
         all_chunks: list[list[float]] = []
         sentences: list[str] = []
-        sr = 22050
+        sr = 24000 if self.engine == "kokoro" else 22050
 
         for sentence in split_sentences(token_stream):
             sentences.append(sentence)
+            spoken = clean_for_speech(sentence)
+            if not spoken:
+                continue
             t0 = time.perf_counter()
-            audio = tts.generate(sentence, sid=0, speed=self.speed)
+            audio = tts.generate(spoken, sid=self.speaker_id, speed=self.speed)
             synth_s = max(time.perf_counter() - t0, 1e-6)
             samples = list(audio.samples)
             sr = int(audio.sample_rate)
@@ -159,10 +235,13 @@ class PiperOnnxTts:
             total_synth_s += synth_s
             total_audio_s += audio_s
             all_chunks.append(samples)
+            if on_chunk is not None and samples:
+                on_chunk(samples, sr)
 
         out_path = _concat_samples_to_wav(all_chunks, sr, output_path) if output_path else None
         tts_rtf = round(total_synth_s / max(total_audio_s, 1e-6), 3) if total_audio_s > 0 else 0.0
         metrics = {
+            "engine": self.engine,
             "sentences": len(sentences),
             "first_audio_ms": first_audio_ms or 0.0,
             "total_synth_ms": round(total_synth_s * 1000, 1),
@@ -171,3 +250,7 @@ class PiperOnnxTts:
             "sample_rate": sr,
         }
         return " ".join(sentences), out_path, metrics
+
+
+# Backward-compatible alias used by NADIA and external callers.
+PiperOnnxTts = SherpaOnnxTts

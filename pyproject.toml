@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-audio = ["sherpa-onnx>=1.10", "numpy>=1.26", "psutil>=5.9", "httpx>=0.27"]
+audio = ["sherpa-onnx>=1.10", "numpy>=1.26", "psutil>=5.9", "httpx>=0.27", "sounddevice>=0.5"]
 dev = ["pytest>=8.2", "ruff>=0.6"]
 
 [tool.setuptools]

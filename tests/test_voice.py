@@ -47,3 +47,66 @@ def test_split_sentences_and_vad_silence_vs_speech(tmp_path) -> None:
     assert vad.detect_speech_wav(speech_wav)["has_speech"] is True
     assert vad.has_speech(sig.tobytes(), 16000) is True
     assert vad.has_speech(np.zeros(1024, dtype=np.int16).tobytes(), 16000) is False
+
+
+def test_write_pcm16_wav_roundtrip(tmp_path) -> None:
+    import numpy as np
+
+    from nadia_voice import read_wav_mono_f32, write_pcm16_wav
+
+    chunk = (np.sin(np.linspace(0, 20, 8000)) * 10000).astype(np.int16).reshape(-1, 1)
+    out = write_pcm16_wav([chunk, chunk], tmp_path / "mic_test.wav", sample_rate=16000)
+    assert out.is_file()
+    samples, sr = read_wav_mono_f32(out)
+    assert sr == 16000
+    assert len(samples) == 16000
+
+
+def test_tiered_voice_profiles_and_helpers(tmp_path) -> None:
+    import numpy as np
+
+    from nadia_voice import (
+        clean_for_speech,
+        detect_tts_engine,
+        infer_stt_engine,
+        normalize_pcm16_wav,
+        read_wav_mono_f32,
+        select_voice_profile,
+        write_pcm16_wav,
+    )
+
+    p4 = select_voice_profile("4gb")
+    assert p4["stt_id"] == "moonshine-tiny"
+    assert p4["tts_id"] == "piper-lessac"
+    assert p4["keep_stt_warm"] is False
+
+    p8 = select_voice_profile("8gb")
+    assert p8["stt_id"] == "whisper-base"
+    assert p8["tts_id"] == "piper-kristin-medium"
+
+    p16 = select_voice_profile("16gb+")
+    assert p16["stt_id"] == "whisper-distil-small"
+    assert p16["tts_id"] == "kokoro-en"
+    assert p16["keep_stt_warm"] is True
+
+    assert clean_for_speech("**Hello** [1] — check [Madrid](https://example.com)!") == (
+        "Hello — check Madrid!"
+    )
+    assert clean_for_speech("N.A.D.I.A. knows MCU facts.") == "Nadia knows M C U facts."
+    assert infer_stt_engine("sherpa-onnx-whisper-distil-small.en") == "whisper"
+    assert infer_stt_engine("sherpa-onnx-moonshine-tiny-en-int8") == "moonshine"
+    assert infer_stt_engine("sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8") == "nemo_ctc"
+
+    kokoro_dir = tmp_path / "kokoro"
+    kokoro_dir.mkdir()
+    (kokoro_dir / "voices.bin").write_bytes(b"stub")
+    vits_dir = tmp_path / "vits"
+    vits_dir.mkdir()
+    assert detect_tts_engine(kokoro_dir) == "kokoro"
+    assert detect_tts_engine(vits_dir) == "vits"
+
+    quiet = (np.sin(np.linspace(0, 40, 8000)) * 1200).astype(np.int16)
+    wav = write_pcm16_wav([quiet], tmp_path / "quiet.wav", sample_rate=16000, normalize=False)
+    assert normalize_pcm16_wav(wav, target_peak=0.70) is True
+    boosted, _ = read_wav_mono_f32(wav)
+    assert float(np.max(np.abs(boosted))) > 0.30

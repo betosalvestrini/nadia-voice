@@ -1,6 +1,18 @@
 """N.A.D.I.A. Layer 6 (Service 6): On-Demand CPU-First Voice Pipeline."""
 
-from nadia_voice.models import SIDECAR_SPECS, VoiceSidecarManager, default_sidecars_dir
+from nadia_voice.mic import (
+    StreamingAudioPlayer,
+    normalize_pcm16_wav,
+    play_wav,
+    record_push_to_talk,
+    write_pcm16_wav,
+)
+from nadia_voice.models import (
+    SIDECAR_SPECS,
+    VoiceSidecarManager,
+    default_sidecars_dir,
+    select_voice_profile,
+)
 from nadia_voice.orchestrator import LocalVoiceOrchestrator
 from nadia_voice.pipeline import (
     SttWorker,
@@ -12,8 +24,19 @@ from nadia_voice.pipeline import (
     VoiceTurnMetrics,
     evaluate_voice_loop_gate,
 )
-from nadia_voice.stt_worker import SubprocessSttWorker, run_stt_in_process
-from nadia_voice.tts import PiperOnnxTts, split_sentences
+from nadia_voice.stt_worker import (
+    SubprocessSttWorker,
+    WarmSttWorker,
+    infer_stt_engine,
+    run_stt_in_process,
+)
+from nadia_voice.tts import (
+    PiperOnnxTts,
+    SherpaOnnxTts,
+    clean_for_speech,
+    detect_tts_engine,
+    split_sentences,
+)
 from nadia_voice.vad import SileroVadGatekeeper, read_wav_mono_f32
 
 __version__ = "0.3.0"
@@ -22,7 +45,9 @@ __all__ = [
     "SIDECAR_SPECS",
     "LocalVoiceOrchestrator",
     "PiperOnnxTts",
+    "SherpaOnnxTts",
     "SileroVadGatekeeper",
+    "StreamingAudioPlayer",
     "SttWorker",
     "SubprocessSttWorker",
     "TtsSynthesizer",
@@ -32,9 +57,18 @@ __all__ = [
     "VoicePipelineConfig",
     "VoiceSidecarManager",
     "VoiceTurnMetrics",
+    "WarmSttWorker",
+    "clean_for_speech",
     "default_sidecars_dir",
+    "detect_tts_engine",
     "evaluate_voice_loop_gate",
+    "infer_stt_engine",
+    "normalize_pcm16_wav",
+    "play_wav",
     "read_wav_mono_f32",
+    "record_push_to_talk",
     "run_stt_in_process",
+    "select_voice_profile",
     "split_sentences",
+    "write_pcm16_wav",
 ]

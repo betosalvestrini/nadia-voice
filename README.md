@@ -74,6 +74,18 @@ Implement the `VadGatekeeper`, `SttWorker`, and `TtsSynthesizer` protocols to pl
 | Layer 6 | **nadia-voice** (this repo) | On-demand VAD/STT/TTS voice contracts |
 | Orchestrator | [NADIA](https://github.com/betosalvestrini/NADIA) | CLI, catalogs, web search, gateway |
 
+## Hardware-Tiered Sidecars (`4gb` Default Preserved)
+
+`select_voice_profile(ram_tier)` chooses local `sherpa-onnx` models matched to system RAM while keeping **`4gb` minimal defaults unchanged**:
+
+| RAM Tier | Default STT | Default TTS | Residency |
+| :--- | :--- | :--- | :--- |
+| **`4gb`** *(default)* | `moonshine-tiny` (INT8) | `piper-lessac` (`16 kHz` INT8) | Transient subprocess (`0 MB` retained) |
+| **`8gb`** | `whisper-base` (INT8) | `piper-kristin-medium` (`22.05 kHz` INT8) | Transient subprocess (`0 MB` retained) |
+| **`12-16gb` / `16gb+`** | `whisper-distil-small` (INT8) | `kokoro-en` (`24 kHz` Kokoro-82M INT8) | Opt-in warm STT (`WarmSttWorker`) + streaming playback |
+
+Additional exports: `SherpaOnnxTts` (auto-detecting Kokoro vs Piper VITS; `PiperOnnxTts` retained as alias), `WarmSttWorker`, `StreamingAudioPlayer`, `normalize_pcm16_wav`, `clean_for_speech`, `record_push_to_talk`, and `play_wav`.
+
 ## Test
 
 ```bash

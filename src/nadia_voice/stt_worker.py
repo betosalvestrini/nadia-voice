@@ -22,11 +22,24 @@ def _find_first(model_dir: Path, patterns: tuple[str, ...]) -> Path:
     raise FileNotFoundError(f"Could not find any of {patterns} under {model_dir}")
 
 
+def infer_stt_engine(model_dir_or_id: str | Path) -> str:
+    """Infer sherpa-onnx STT recognizer family from a sidecar id or directory path."""
+    name = Path(str(model_dir_or_id)).name.lower()
+    if "moonshine" in name:
+        return "moonshine"
+    if "whisper" in name:
+        return "whisper"
+    if "parakeet" in name or "nemo" in name:
+        return "nemo_ctc"
+    return "moonshine"
+
+
 def _create_recognizer(model_dir: Path, engine: str, num_threads: int = 2) -> Any:
     import sherpa_onnx
 
-    tokens = _find_first(model_dir, ("tokens.txt",))
-    if engine == "moonshine":
+    resolved_engine = infer_stt_engine(model_dir) if engine == "auto" else engine
+    tokens = _find_first(model_dir, ("*tokens.txt", "tokens.txt"))
+    if resolved_engine == "moonshine":
         preprocessor = _find_first(model_dir, ("preprocess*.onnx",))
         encoder = _find_first(model_dir, ("encode*.onnx",))
         uncached = _find_first(model_dir, ("uncached_decode*.onnx",))
@@ -40,9 +53,10 @@ def _create_recognizer(model_dir: Path, engine: str, num_threads: int = 2) -> An
             num_threads=num_threads,
             provider="cpu",
         )
-    if engine == "whisper":
-        encoder = _find_first(model_dir, ("*encoder*.onnx",))
-        decoder = _find_first(model_dir, ("*decoder*.onnx",))
+    if resolved_engine == "whisper":
+        # Prefer int8 quantized encoder/decoder when both fp32 and int8 are bundled.
+        encoder = _find_first(model_dir, ("*encoder.int8.onnx", "*encoder*.onnx"))
+        decoder = _find_first(model_dir, ("*decoder.int8.onnx", "*decoder*.onnx"))
         return sherpa_onnx.OfflineRecognizer.from_whisper(
             encoder=str(encoder),
             decoder=str(decoder),
@@ -52,7 +66,17 @@ def _create_recognizer(model_dir: Path, engine: str, num_threads: int = 2) -> An
             num_threads=num_threads,
             provider="cpu",
         )
-    raise ValueError(f"Unsupported STT engine '{engine}'. Use 'moonshine' or 'whisper'.")
+    if resolved_engine == "nemo_ctc":
+        model_onnx = _find_first(model_dir, ("model.int8.onnx", "*.onnx"))
+        return sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+            model=str(model_onnx),
+            tokens=str(tokens),
+            num_threads=num_threads,
+            provider="cpu",
+        )
+    raise ValueError(
+        f"Unsupported STT engine '{engine}'. Use 'moonshine', 'whisper', 'nemo_ctc', or 'auto'."
+    )
 
 
 def run_stt_in_process(
@@ -158,7 +182,7 @@ class SubprocessSttWorker:
         stdout, stderr = proc.communicate(timeout=5)
         if proc.returncode != 0:
             raise RuntimeError(
-                f"STT subprocess failed ({proc.returncode}): {stderr.strip()[:300]}"
+                f"STT subprocess failed ({proc.returncode}): {stderr.strip()[-400:]}"
             )
         payload = json.loads(stdout.strip())
         parent_after_mb = psutil.Process(os.getpid()).memory_info().rss / (1024**2)
@@ -178,11 +202,68 @@ class SubprocessSttWorker:
         return text
 
 
+class WarmSttWorker:
+    """In-process warm STT worker for low-latency interactive chat on >= 8 GB hosts."""
+
+    def __init__(
+        self,
+        model_dir: Path,
+        engine: str = "auto",
+        num_threads: int = 2,
+    ) -> None:
+        self.model_dir = Path(model_dir)
+        self.engine = infer_stt_engine(self.model_dir) if engine == "auto" else engine
+        self.num_threads = num_threads
+        self._recognizer: Any = None
+        self.last_metrics: dict[str, Any] = {}
+
+    def _ensure_loaded(self) -> Any:
+        if self._recognizer is None:
+            self._recognizer = _create_recognizer(
+                self.model_dir, engine=self.engine, num_threads=self.num_threads
+            )
+        return self._recognizer
+
+    def transcribe_with_metrics(self, audio_path: Path) -> tuple[str, dict[str, Any]]:
+        import psutil
+
+        wav = Path(audio_path)
+        if not wav.is_file():
+            raise FileNotFoundError(f"Audio WAV file not found: {wav}")
+        t0 = time.perf_counter()
+        rec = self._ensure_loaded()
+        samples, sample_rate = read_wav_mono_f32(wav)
+        audio_s = max(len(samples) / max(float(sample_rate), 1.0), 1e-6)
+        stream = rec.create_stream()
+        stream.accept_waveform(sample_rate, samples)
+        rec.decode_stream(stream)
+        text = str(stream.result.text).strip()
+        elapsed_s = max(time.perf_counter() - t0, 1e-6)
+        rss_mb = psutil.Process(os.getpid()).memory_info().rss / (1024**2)
+        metrics = {
+            "engine": self.engine,
+            "audio_s": round(audio_s, 3),
+            "elapsed_s": round(elapsed_s, 3),
+            "stt_rtf": round(elapsed_s / audio_s, 3),
+            "transient_ram_mb": round(rss_mb, 2),
+            "leaked_ram_mb": 0.0,
+            "warm": True,
+        }
+        self.last_metrics = metrics
+        return text, metrics
+
+    def transcribe(self, audio_path: Path) -> str:
+        text, _ = self.transcribe_with_metrics(audio_path)
+        return text
+
+
 def _main() -> None:
     parser = argparse.ArgumentParser(description="N.A.D.I.A. transient STT worker subprocess")
     parser.add_argument("wav_path", type=Path)
     parser.add_argument("--model-dir", type=Path, required=True)
-    parser.add_argument("--engine", default="moonshine", choices=["moonshine", "whisper"])
+    parser.add_argument(
+        "--engine", default="auto", choices=["auto", "moonshine", "whisper", "nemo_ctc"]
+    )
     parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()
     out = run_stt_in_process(
