@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.jpg" alt="nadia-voice Pixel-Art Shiba Inu Logo" width="180" />
+</p>
+
 # nadia-voice
 
 **N.A.D.I.A. Layer 6 (Service 6) — On-Demand CPU-First Voice Interaction**
