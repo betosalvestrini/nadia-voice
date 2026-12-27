@@ -69,14 +69,32 @@ def clean_for_speech(text: str) -> str:
     return normalize_text_for_speech(text)
 
 
-def split_sentences(token_stream: Iterable[str], min_chars: int = 8) -> Iterator[str]:
-    """Incrementally group streamed LLM tokens into speakable sentences."""
+_CLAUSE_END_RE = re.compile(r"([,;:]\s+)")
+
+
+def split_sentences(
+    token_stream: Iterable[str],
+    min_chars: int = 8,
+    early_first_clause: bool = False,
+) -> Iterator[str]:
+    """Incrementally group streamed LLM tokens into speakable sentences (or early 1st clause)."""
     buf = ""
+    emitted_any = False
     for chunk in token_stream:
         if not chunk:
             continue
         buf += chunk
         while True:
+            if early_first_clause and not emitted_any and len(buf) >= 28:
+                cm = _CLAUSE_END_RE.search(buf, pos=20)
+                if cm:
+                    cut = cm.end()
+                    candidate = buf[:cut].strip()
+                    if candidate:
+                        buf = buf[cut:]
+                        emitted_any = True
+                        yield candidate
+                        continue
             m = _SENTENCE_END_RE.search(buf)
             if not m:
                 break
@@ -91,6 +109,7 @@ def split_sentences(token_stream: Iterable[str], min_chars: int = 8) -> Iterator
                 candidate = buf[:cut].strip()
             buf = buf[cut:]
             if candidate:
+                emitted_any = True
                 yield candidate
     tail = buf.strip()
     if tail:
@@ -293,7 +312,7 @@ class SherpaOnnxTts:
         sentences: list[str] = []
         sr = 24000 if self.engine in {"kokoro", "kokoro_onnx"} else 22050
 
-        for sentence in split_sentences(token_stream):
+        for sentence in split_sentences(token_stream, early_first_clause=True):
             sentences.append(sentence)
             spoken = clean_for_speech(sentence)
             if not spoken:

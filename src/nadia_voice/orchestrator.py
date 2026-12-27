@@ -22,11 +22,13 @@ def _stream_openai_tokens(
     max_tokens: int = 96,
     system_prompt: str = "Reply clearly and concisely in 1 to 2 short sentences for voice output.",
     timeout_s: float = 120.0,
+    web_search: bool | None = None,
+    assistant_tools: bool | None = None,
 ) -> Iterator[str]:
     import httpx
 
     url = f"{llm_base_url.rstrip('/')}/v1/chat/completions"
-    payload = {
+    payload: dict[str, Any] = {
         "model": model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -36,6 +38,10 @@ def _stream_openai_tokens(
         "temperature": 0.0,
         "stream": True,
     }
+    if web_search is not None:
+        payload["web_search"] = web_search
+    if assistant_tools is not None:
+        payload["assistant_tools"] = assistant_tools
     with httpx.stream("POST", url, json=payload, timeout=timeout_s) as resp:
         resp.raise_for_status()
         for line in resp.iter_lines():
@@ -74,6 +80,8 @@ class LocalVoiceOrchestrator:
         audio_path: Path,
         output_wav_path: Path,
         max_tokens: int = 96,
+        web_search: bool | None = None,
+        assistant_tools: bool | None = None,
     ) -> dict[str, Any]:
         import psutil
 
@@ -105,6 +113,8 @@ class LocalVoiceOrchestrator:
             transcript,
             model_id=self.model_id,
             max_tokens=max_tokens,
+            web_search=web_search,
+            assistant_tools=assistant_tools,
         )
         reply_text, wav_out, tts_metrics = self.tts.synthesize_stream(
             token_gen, output_path=Path(output_wav_path)
