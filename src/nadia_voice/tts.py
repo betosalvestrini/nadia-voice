@@ -163,6 +163,9 @@ class SherpaOnnxTts:
         if self._tts is not None:
             return self._tts
         if self.engine == "kokoro_onnx":
+            import logging
+
+            import onnxruntime as ort
             from kokoro_onnx import Kokoro
 
             onnx_files = sorted(self.model_dir.rglob("*.int8.onnx")) or sorted(
@@ -173,7 +176,15 @@ class SherpaOnnxTts:
                 raise FileNotFoundError(
                     f"kokoro-onnx requires .onnx and voices*.bin under {self.model_dir}"
                 )
-            self._tts = Kokoro(str(onnx_files[0]), str(voices_files[0]))
+            # Silence harmless onnxruntime-qnn fallback warning on CPU-only Kokoro session.
+            logging.getLogger("kokoro_onnx").setLevel(logging.ERROR)
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = max(self.num_threads, 4)
+            opts.log_severity_level = 3
+            session = ort.InferenceSession(
+                str(onnx_files[0]), sess_options=opts, providers=["CPUExecutionProvider"]
+            )
+            self._tts = Kokoro.from_session(session, str(voices_files[0]))
             return self._tts
         import sherpa_onnx
 
