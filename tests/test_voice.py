@@ -160,3 +160,22 @@ def test_preprocess_mic_pcm_trims_silence_and_click() -> None:
     cleaned = preprocess_mic_pcm(raw, sample_rate=sr, trim_tail_click_ms=80)
     assert len(cleaned) < len(raw)
     assert int(np.max(np.abs(cleaned))) > 10000
+
+
+def test_split_sentences_early_first_phrase_word_boundary() -> None:
+    from nadia_voice import split_sentences
+
+    long_no_comma = (
+        "Computer memory stores temporary information that running programs need right now "
+        "so your laptop stays fast and responsive."
+    )
+    tokens = [w + " " for w in long_no_comma.split()]
+    chunks_early = list(split_sentences(tokens, early_first_clause=True))
+    assert len(chunks_early) >= 2
+    assert len(chunks_early[0]) <= 50
+    # Must not chop any word mid-token.
+    assert " ".join(chunks_early).split() == long_no_comma.split()
+
+    chunks_default = list(split_sentences(tokens, early_first_clause=False))
+    assert len(chunks_default) == 1
+    assert chunks_default[0] == long_no_comma

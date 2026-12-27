@@ -41,7 +41,7 @@ from nadia_voice.tts import (
 )
 from nadia_voice.vad import SileroVadGatekeeper, read_wav_mono_f32
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "SIDECAR_SPECS",

@@ -76,8 +76,9 @@ def split_sentences(
     token_stream: Iterable[str],
     min_chars: int = 8,
     early_first_clause: bool = False,
+    first_chunk_max_chars: int = 44,
 ) -> Iterator[str]:
-    """Incrementally group streamed LLM tokens into speakable sentences (or early 1st clause)."""
+    """Incrementally group streamed LLM tokens into speakable sentences (or early 1st phrase)."""
     buf = ""
     emitted_any = False
     for chunk in token_stream:
@@ -85,16 +86,26 @@ def split_sentences(
             continue
         buf += chunk
         while True:
-            if early_first_clause and not emitted_any and len(buf) >= 28:
-                cm = _CLAUSE_END_RE.search(buf, pos=20)
-                if cm:
-                    cut = cm.end()
-                    candidate = buf[:cut].strip()
-                    if candidate:
-                        buf = buf[cut:]
-                        emitted_any = True
-                        yield candidate
-                        continue
+            if early_first_clause and not emitted_any:
+                if len(buf) >= 20:
+                    cm = _CLAUSE_END_RE.search(buf, pos=14)
+                    if cm:
+                        cut = cm.end()
+                        candidate = buf[:cut].strip()
+                        if candidate:
+                            buf = buf[cut:]
+                            emitted_any = True
+                            yield candidate
+                            continue
+                if len(buf) >= first_chunk_max_chars:
+                    cut = len(buf) if buf[-1].isspace() else buf.rfind(" ")
+                    if cut >= 22:
+                        candidate = buf[:cut].strip()
+                        if candidate:
+                            buf = buf[cut:].lstrip()
+                            emitted_any = True
+                            yield candidate
+                            continue
             m = _SENTENCE_END_RE.search(buf)
             if not m:
                 break
