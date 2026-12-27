@@ -10,25 +10,63 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from nadia_voice.speech_norm import normalize_text_for_speech
+
 _SENTENCE_END_RE = re.compile(r"([.!?]+[\"'”’)]*\s+|\n+)")
-_MD_BOLD_ITALIC_RE = re.compile(r"[*_`~]+")
-_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+", flags=re.M)
-_MD_BULLET_RE = re.compile(r"^\s*[-*•]\s+", flags=re.M)
-_CITATION_RE = re.compile(r"\s*\[\d+\]")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+# Verified Kokoro IPA entries for common words/names absent from lexicon-us/gb-en.txt.
+_KOKORO_EXTRA_LEXICON: dict[str, str] = {
+    "nadia": "n ˈ ɑ d i ə",
+    "kilometers": "k ə l ˈ ɑ m ə ɾ ə ɹ z",
+    "kilometres": "k ə l ˈ ɑ m ə ɾ ə ɹ z",
+    "pugh": "p j ˈ u",
+    "pugh's": "p j ˈ u z",
+    "gigabytes": "ɡ ˈ ɪ ɡ ə b ˌ I t s",
+    "megabytes": "m ˈ ɛ ɡ ə b ˌ I t s",
+    "kilobytes": "k ˈ ɪ l ə b ˌ I t s",
+    "milliseconds": "m ˈ ɪ l ɪ s ˌ ɛ k ə n d z",
+    "kilohertz": "k ˈ ɪ l ə h ˌ ɜ ɹ t s",
+    "thunderbolts": "θ ˈ ʌ n d ə ɹ b ˌ O l t s",
+    "yelena": "j ə l ˈ ɛ n ə",
+    "belova": "b ə l ˈ O v ə",
+    "hawkeye": "h ˈ ɔ k ˌ I",
+    "midsommar": "m ˈ ɪ d s ˌ ɑ m ə ɹ",
+    "shiba": "ʃ ˈ i b ə",
+    "inu": "ˈ i n u",
+    "ollama": "O l ˈ ɑ m ə",
+    "movies": "m ˈ u v i z",
+    "episodes": "ˈ ɛ p ə s ˌ O d z",
+    "today's": "t ə d ˈ A z",
+}
+
+
+def _ensure_kokoro_extra_lexicon(model_dir: Path, tokens_path: Path) -> Path | None:
+    """Write validated supplement IPA entries using only phonemes present in tokens.txt."""
+    try:
+        valid_tokens = {
+            ln.split(" ", 1)[0].strip()
+            for ln in tokens_path.read_text(encoding="utf-8").splitlines()
+            if ln.strip()
+        }
+        lines: list[str] = []
+        for word, ipa in _KOKORO_EXTRA_LEXICON.items():
+            phones = ipa.split()
+            if all(p in valid_tokens for p in phones):
+                lines.append(f"{word} {ipa}")
+        if not lines:
+            return None
+        out = model_dir / "lexicon-nadia-extra.txt"
+        content = "\n".join(lines) + "\n"
+        if not out.is_file() or out.read_text(encoding="utf-8") != content:
+            out.write_text(content, encoding="utf-8")
+        return out
+    except OSError:
+        return None
 
 
 def clean_for_speech(text: str) -> str:
-    """Strip markdown syntax and inline citation tags so TTS sounds natural."""
-    cleaned = _MD_LINK_RE.sub(r"\1", text)
-    cleaned = _CITATION_RE.sub("", cleaned)
-    cleaned = _MD_HEADING_RE.sub("", cleaned)
-    cleaned = _MD_BULLET_RE.sub("", cleaned)
-    cleaned = _MD_BOLD_ITALIC_RE.sub("", cleaned)
-    cleaned = re.sub(r"\bN\.A\.D\.I\.A\.?", "Nadia", cleaned, flags=re.I)
-    cleaned = re.sub(r"\bMCU\b", "M C U", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
+    """Clean markdown and expand numbers, units, times & acronyms so TTS reads naturally."""
+    return normalize_text_for_speech(text)
 
 
 def split_sentences(token_stream: Iterable[str], min_chars: int = 8) -> Iterator[str]:
@@ -140,14 +178,17 @@ class SherpaOnnxTts:
             lex_us = sorted(self.model_dir.rglob("lexicon-us-en.txt"))
             lex_gb = sorted(self.model_dir.rglob("lexicon-gb-en.txt"))
             lex_any = sorted(self.model_dir.rglob("*lexicon*.txt"))
-            if lex_us and lex_gb:
-                lexicon = f"{lex_us[0]},{lex_gb[0]}"
-            elif lex_us:
-                lexicon = str(lex_us[0])
-            elif lex_gb:
-                lexicon = str(lex_gb[0])
-            else:
-                lexicon = str(lex_any[0]) if lex_any else ""
+            lex_parts: list[str] = []
+            if lex_us:
+                lex_parts.append(str(lex_us[0]))
+            if lex_gb:
+                lex_parts.append(str(lex_gb[0]))
+            if not lex_parts and lex_any:
+                lex_parts.append(str(lex_any[0]))
+            extra_lex = _ensure_kokoro_extra_lexicon(self.model_dir, tokens_files[0])
+            if extra_lex is not None:
+                lex_parts.append(str(extra_lex))
+            lexicon = ",".join(lex_parts)
             dict_dirs = [
                 p for p in self.model_dir.rglob("dict") if p.is_dir() and "espeak" not in p.name
             ]

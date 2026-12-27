@@ -24,6 +24,7 @@ from nadia_voice.pipeline import (
     VoiceTurnMetrics,
     evaluate_voice_loop_gate,
 )
+from nadia_voice.speech_norm import normalize_text_for_speech
 from nadia_voice.stt_worker import (
     SubprocessSttWorker,
     WarmSttWorker,
@@ -64,6 +65,7 @@ __all__ = [
     "evaluate_voice_loop_gate",
     "infer_stt_engine",
     "normalize_pcm16_wav",
+    "normalize_text_for_speech",
     "play_wav",
     "read_wav_mono_f32",
     "record_push_to_talk",

@@ -90,7 +90,7 @@ def test_tiered_voice_profiles_and_helpers(tmp_path) -> None:
     assert p16["keep_stt_warm"] is True
 
     assert clean_for_speech("**Hello** [1] — check [Madrid](https://example.com)!") == (
-        "Hello — check Madrid!"
+        "Hello, check Madrid!"
     )
     assert clean_for_speech("N.A.D.I.A. knows MCU facts.") == "Nadia knows M C U facts."
     assert infer_stt_engine("sherpa-onnx-whisper-distil-small.en") == "whisper"
@@ -110,3 +110,31 @@ def test_tiered_voice_profiles_and_helpers(tmp_path) -> None:
     assert normalize_pcm16_wav(wav, target_peak=0.70) is True
     boosted, _ = read_wav_mono_f32(wav)
     assert float(np.max(np.abs(boosted))) > 0.30
+
+
+def test_normalize_text_for_speech() -> None:
+    from nadia_voice import normalize_text_for_speech
+
+    wx = normalize_text_for_speech(
+        "Madrid: 3.9°C (39°F), low -1.1°C, wind 5.2 km/h, 15% chance."
+    )
+    assert "three point nine degrees Celsius" in wx
+    assert "thirty nine degrees Fahrenheit" in wx
+    assert "minus one point one degrees Celsius" in wx
+    assert "five point two kilometers per hour" in wx
+    assert "fifteen percent" in wx
+
+    tm = normalize_text_for_speech("It is Sunday, December 27th, 2026 at 12:44 AM (00:44).")
+    assert "twenty seventh" in tm
+    assert "twenty twenty six" in tm
+    assert "twelve forty four A M" in tm
+
+    money = normalize_text_for_speech("Budget is $48,500.50 or €100 on Disney+ in 2021.")
+    assert "forty eight thousand five hundred dollars and fifty cents" in money
+    assert "one hundred euros" in money
+    assert "Disney Plus" in money
+    assert "twenty twenty one" in money
+
+    mcu = normalize_text_for_speech("She starred in *Black Widow* (MCU) and **Thunderbolts**.")
+    assert "*" not in mcu
+    assert "M C U" in mcu
