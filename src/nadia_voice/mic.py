@@ -10,6 +10,59 @@ from pathlib import Path
 from typing import Any
 
 
+def preprocess_mic_pcm(
+    pcm: Any,
+    sample_rate: int = 16000,
+    trim_tail_click_ms: int = 0,
+    pad_ms: int = 180,
+) -> Any:
+    """Clean raw mic audio: high-pass rumble removal, click trim, silence trim & normalize."""
+    import numpy as np
+
+    arr = np.asarray(pcm, dtype=np.float32).reshape(-1)
+    if arr.size == 0:
+        return np.zeros(0, dtype=np.int16)
+    if np.max(np.abs(arr)) > 1.5:
+        arr = arr / 32768.0
+
+    # 1. Remove DC offset + low-frequency rumble (<~80 Hz) using a vectorized moving-average HPF.
+    arr = arr - float(np.mean(arr))
+    win = max(int(sample_rate * 0.012), 1)
+    if arr.size > win:
+        kernel = np.ones(win, dtype=np.float32) / float(win)
+        low = np.convolve(arr, kernel, mode="same")
+        arr = arr - low
+
+    # 2. Optional tail trim to remove Enter-key click at the end of push-to-talk recordings.
+    if trim_tail_click_ms > 0 and arr.size > int(sample_rate * 0.6):
+        cut = int(sample_rate * trim_tail_click_ms / 1000.0)
+        if cut < arr.size - int(sample_rate * 0.2):
+            arr = arr[:-cut]
+
+    # 3. Trim long leading/trailing silence while preserving gentle padding around speech.
+    hop = max(int(sample_rate * 0.020), 1)
+    n_frames = arr.size // hop
+    if n_frames >= 4:
+        frames = arr[: n_frames * hop].reshape(n_frames, hop)
+        rms_per_frame = np.sqrt(np.mean(frames * frames, axis=1))
+        thresh = max(float(np.percentile(rms_per_frame, 20)) * 2.5, 0.006)
+        active = np.where(rms_per_frame >= thresh)[0]
+        if active.size > 0:
+            pad_samples = int(sample_rate * pad_ms / 1000.0)
+            start = max(int(active[0]) * hop - pad_samples, 0)
+            end = min(int(active[-1] + 1) * hop + pad_samples, arr.size)
+            arr = arr[start:end]
+
+    # 4. Peak-normalize active speech only when above noise floor.
+    rms = float(np.sqrt(np.mean(arr * arr))) if arr.size else 0.0
+    peak = float(np.max(np.abs(arr))) if arr.size else 0.0
+    if rms >= 0.006 and peak >= 0.02:
+        gain = min(0.70 / peak, 10.0)
+        arr = arr * gain
+
+    return np.clip(arr * 32767.0, -32768.0, 32767.0).astype(np.int16)
+
+
 def normalize_pcm16_wav(wav_path: Path, target_peak: float = 0.70) -> bool:
     """Boost quiet microphone recordings in place if speech RMS exceeds noise floor."""
     import numpy as np
@@ -115,7 +168,17 @@ def record_push_to_talk(
         stop_ev.wait(timeout=max_seconds)
         stop_ev.set()
 
-    return write_pcm16_wav(chunks, output_wav, sample_rate=sample_rate, normalize=True)
+    if chunks:
+        merged = np.concatenate(chunks, axis=0).astype(np.int16)
+        if merged.ndim > 1:
+            merged = merged[:, 0]
+        cleaned = preprocess_mic_pcm(
+            merged,
+            sample_rate=sample_rate,
+            trim_tail_click_ms=0 if auto_stop else 80,
+        )
+        return write_pcm16_wav([cleaned], output_wav, sample_rate=sample_rate, normalize=False)
+    return write_pcm16_wav([], output_wav, sample_rate=sample_rate, normalize=False)
 
 
 class StreamingAudioPlayer:

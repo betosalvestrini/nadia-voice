@@ -30,7 +30,9 @@ def infer_stt_engine(model_dir_or_id: str | Path) -> str:
     if "whisper" in name:
         return "whisper"
     if "parakeet" in name or "nemo" in name:
-        return "nemo_ctc"
+        if "ctc" in name:
+            return "nemo_ctc"
+        return "nemo_transducer"
     return "moonshine"
 
 
@@ -66,6 +68,19 @@ def _create_recognizer(model_dir: Path, engine: str, num_threads: int = 2) -> An
             num_threads=num_threads,
             provider="cpu",
         )
+    if resolved_engine == "nemo_transducer":
+        encoder = _find_first(model_dir, ("*encoder.int8.onnx", "*encoder*.onnx"))
+        decoder = _find_first(model_dir, ("*decoder.int8.onnx", "*decoder*.onnx"))
+        joiner = _find_first(model_dir, ("*joiner.int8.onnx", "*joiner*.onnx"))
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(encoder),
+            decoder=str(decoder),
+            joiner=str(joiner),
+            tokens=str(tokens),
+            num_threads=num_threads,
+            provider="cpu",
+            model_type="nemo_transducer",
+        )
     if resolved_engine == "nemo_ctc":
         model_onnx = _find_first(model_dir, ("model.int8.onnx", "*.onnx"))
         return sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
@@ -75,7 +90,8 @@ def _create_recognizer(model_dir: Path, engine: str, num_threads: int = 2) -> An
             provider="cpu",
         )
     raise ValueError(
-        f"Unsupported STT engine '{engine}'. Use 'moonshine', 'whisper', 'nemo_ctc', or 'auto'."
+        f"Unsupported STT engine '{engine}'. Use 'moonshine', 'whisper', 'nemo_ctc', "
+        "'nemo_transducer', or 'auto'."
     )
 
 
@@ -262,7 +278,9 @@ def _main() -> None:
     parser.add_argument("wav_path", type=Path)
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument(
-        "--engine", default="auto", choices=["auto", "moonshine", "whisper", "nemo_ctc"]
+        "--engine",
+        default="auto",
+        choices=["auto", "moonshine", "whisper", "nemo_ctc", "nemo_transducer"],
     )
     parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()

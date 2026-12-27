@@ -40,6 +40,18 @@ PARAKEET_TDT_110M_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2"
 )
+PARAKEET_TDT_06B_V3_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+)
+KOKORO_ONNX_MODEL_URL = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/"
+    "model-files-v1.0/kokoro-v1.0.int8.onnx"
+)
+KOKORO_ONNX_VOICES_URL = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/"
+    "model-files-v1.0/voices-v1.0.bin"
+)
 PIPER_LESSAC_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     "vits-piper-en_US-lessac-low-int8.tar.bz2"
@@ -135,6 +147,14 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "whisper",
         "min_tier": "16gb+",
     },
+    "parakeet-tdt-0.6b-v3": {
+        "url": PARAKEET_TDT_06B_V3_URL,
+        "archive": True,
+        "dir_name": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+        "kind": "stt",
+        "engine": "nemo_transducer",
+        "min_tier": "12-16gb",
+    },
     # --- Upgraded Natural TTS sidecars (8 GB / 16 GB+) ---
     "piper-kristin-medium": {
         "url": PIPER_KRISTIN_MEDIUM_URL,
@@ -163,9 +183,32 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "needs_lexicon": False,
         "min_tier": "12-16gb",
     },
+    "kokoro-onnx": {
+        "archive": False,
+        "dir_name": "kokoro-onnx-v1_0",
+        "files": {
+            "kokoro-v1.0.int8.onnx": KOKORO_ONNX_MODEL_URL,
+            "voices-v1.0.bin": KOKORO_ONNX_VOICES_URL,
+        },
+        "kind": "tts",
+        "engine": "kokoro_onnx",
+        "needs_lexicon": False,
+        "min_tier": "12-16gb",
+    },
 }
 
+
+def _has_kokoro_onnx() -> bool:
+    try:
+        import kokoro_onnx  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
+
+
 _TTS_AUTO_PREFERENCE: tuple[str, ...] = (
+    "kokoro-onnx",
     "kokoro-en",
     "piper-amy-medium",
     "piper-kristin-medium",
@@ -173,6 +216,7 @@ _TTS_AUTO_PREFERENCE: tuple[str, ...] = (
 )
 
 _STT_AUTO_PREFERENCE: tuple[str, ...] = (
+    "parakeet-tdt-0.6b-v3",
     "whisper-small",
     "whisper-distil-small",
     "moonshine-base",
@@ -187,12 +231,13 @@ def select_voice_profile(ram_tier: str) -> dict[str, Any]:
     """Select the recommended STT/TTS sidecars and residency policy for a RAM tier."""
     tier = ram_tier.strip().lower()
     if tier in {"12-16gb", "16gb", "16gb+"}:
+        use_ko = _has_kokoro_onnx()
         return {
             "ram_tier": tier,
-            "stt_id": "whisper-distil-small",
-            "stt_engine": "whisper",
-            "tts_id": "kokoro-en",
-            "tts_engine": "kokoro",
+            "stt_id": "parakeet-tdt-0.6b-v3",
+            "stt_engine": "nemo_transducer",
+            "tts_id": "kokoro-onnx" if use_ko else "kokoro-en",
+            "tts_engine": "kokoro_onnx" if use_ko else "kokoro",
             "keep_stt_warm": True,
         }
     if tier == "8gb":
@@ -245,6 +290,14 @@ class VoiceSidecarManager:
         self.sidecars_dir.mkdir(parents=True, exist_ok=True)
 
         if not spec["archive"]:
+            if "files" in spec:
+                target_dir = self.sidecars_dir / spec["dir_name"]
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for fname, url in spec["files"].items():
+                    fpath = target_dir / fname
+                    if not (fpath.is_file() and fpath.stat().st_size > 100_000):
+                        _download_file(url, fpath)
+                return target_dir
             target = self.sidecars_dir / spec["filename"]
             if target.is_file() and target.stat().st_size > 100_000:
                 return target
@@ -328,6 +381,8 @@ class VoiceSidecarManager:
         key = tts_id.strip().lower()
         if key == "auto":
             for cand in _TTS_AUTO_PREFERENCE:
+                if cand == "kokoro-onnx" and not _has_kokoro_onnx():
+                    continue
                 p = self.sidecars_dir / SIDECAR_SPECS[cand]["dir_name"]
                 if p.is_dir() and any(p.rglob("*.onnx")):
                     return p

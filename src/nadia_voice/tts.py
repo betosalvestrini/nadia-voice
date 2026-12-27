@@ -130,15 +130,17 @@ def _concat_samples_to_wav(chunks: list[list[float]], sample_rate: int, output_p
 
 
 def detect_tts_engine(model_dir: Path) -> str:
-    """Auto-detect whether a local TTS directory is a Kokoro or Piper VITS model."""
+    """Auto-detect whether a local TTS directory is kokoro-onnx, sherpa Kokoro, or Piper VITS."""
     d = Path(model_dir)
+    if any(d.rglob("voices-v1.0.bin")):
+        return "kokoro_onnx"
     if any(d.rglob("voices.bin")):
         return "kokoro"
     return "vits"
 
 
 class SherpaOnnxTts:
-    """CPU-first ONNX text-to-speech engine supporting Piper VITS and Kokoro-82M INT8."""
+    """CPU-first ONNX TTS supporting kokoro-onnx (full G2P), sherpa Kokoro, and Piper VITS."""
 
     def __init__(
         self,
@@ -147,16 +149,31 @@ class SherpaOnnxTts:
         speed: float = 1.0,
         speaker_id: int = 0,
         engine: str = "auto",
+        voice: str = "af_heart",
     ) -> None:
         self.model_dir = Path(model_dir)
         self.num_threads = num_threads
         self.speed = speed
         self.speaker_id = speaker_id
+        self.voice = voice
         self.engine = detect_tts_engine(self.model_dir) if engine == "auto" else engine
         self._tts: Any = None
 
     def _ensure_loaded(self) -> Any:
         if self._tts is not None:
+            return self._tts
+        if self.engine == "kokoro_onnx":
+            from kokoro_onnx import Kokoro
+
+            onnx_files = sorted(self.model_dir.rglob("*.int8.onnx")) or sorted(
+                self.model_dir.rglob("*.onnx")
+            )
+            voices_files = sorted(self.model_dir.rglob("voices*.bin"))
+            if not onnx_files or not voices_files:
+                raise FileNotFoundError(
+                    f"kokoro-onnx requires .onnx and voices*.bin under {self.model_dir}"
+                )
+            self._tts = Kokoro(str(onnx_files[0]), str(voices_files[0]))
             return self._tts
         import sherpa_onnx
 
@@ -225,17 +242,22 @@ class SherpaOnnxTts:
         self._tts = sherpa_onnx.OfflineTts(tts_cfg)
         return self._tts
 
+    def _generate_raw(self, spoken: str) -> tuple[list[float], int]:
+        tts = self._ensure_loaded()
+        if self.engine == "kokoro_onnx":
+            samples_arr, sr = tts.create(spoken, voice=self.voice, speed=self.speed, lang="en-us")
+            return list(samples_arr), int(sr)
+        audio = tts.generate(spoken, sid=self.speaker_id, speed=self.speed)
+        return list(audio.samples), int(audio.sample_rate)
+
     def synthesize_with_metrics(
         self, text: str, output_path: Path
     ) -> tuple[Path, float, float, float]:
         """Synthesize text to WAV. Returns (path, synth_ms, audio_s, tts_rtf)."""
-        tts = self._ensure_loaded()
         spoken = clean_for_speech(text) or text.strip()
         t0 = time.perf_counter()
-        audio = tts.generate(spoken, sid=self.speaker_id, speed=self.speed)
+        samples, sr = self._generate_raw(spoken)
         synth_s = max(time.perf_counter() - t0, 1e-6)
-        samples = list(audio.samples)
-        sr = int(audio.sample_rate)
         audio_s = max(len(samples) / max(float(sr), 1.0), 1e-6)
         out = _concat_samples_to_wav([samples], sr, output_path)
         return out, round(synth_s * 1000, 1), round(audio_s, 3), round(synth_s / audio_s, 3)
@@ -251,14 +273,14 @@ class SherpaOnnxTts:
         on_chunk: Callable[[list[float], int], None] | None = None,
     ) -> tuple[str, Path | None, dict[str, Any]]:
         """Stream LLM tokens into sentence-by-sentence TTS, timing first audio."""
-        tts = self._ensure_loaded()
+        self._ensure_loaded()
         t_stream0 = time.perf_counter()
         first_audio_ms: float | None = None
         total_synth_s = 0.0
         total_audio_s = 0.0
         all_chunks: list[list[float]] = []
         sentences: list[str] = []
-        sr = 24000 if self.engine == "kokoro" else 22050
+        sr = 24000 if self.engine in {"kokoro", "kokoro_onnx"} else 22050
 
         for sentence in split_sentences(token_stream):
             sentences.append(sentence)
@@ -266,10 +288,8 @@ class SherpaOnnxTts:
             if not spoken:
                 continue
             t0 = time.perf_counter()
-            audio = tts.generate(spoken, sid=self.speaker_id, speed=self.speed)
+            samples, sr = self._generate_raw(spoken)
             synth_s = max(time.perf_counter() - t0, 1e-6)
-            samples = list(audio.samples)
-            sr = int(audio.sample_rate)
             audio_s = max(len(samples) / max(float(sr), 1.0), 1e-6)
             if first_audio_ms is None:
                 first_audio_ms = round((time.perf_counter() - t_stream0) * 1000, 1)

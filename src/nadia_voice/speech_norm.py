@@ -233,6 +233,8 @@ def normalize_text_for_speech(text: str) -> str:
             s,
         )
     s = re.sub(r"Disney\+", "Disney Plus", s, flags=re.I)
+    s = re.sub(r"\b([A-Za-z])&([A-Za-z])\b", r"\1 and \2", s)
+    s = re.sub(r"\s*&\s*", " and ", s)
     s = re.sub(r"([A-Za-z])/([A-Za-z])", r"\1, \2", s)
 
     # Time (e.g. 12:44 AM, 00:44, 14:30)

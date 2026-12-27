@@ -4,6 +4,7 @@ from nadia_voice.mic import (
     StreamingAudioPlayer,
     normalize_pcm16_wav,
     play_wav,
+    preprocess_mic_pcm,
     record_push_to_talk,
     write_pcm16_wav,
 )
@@ -67,6 +68,7 @@ __all__ = [
     "normalize_pcm16_wav",
     "normalize_text_for_speech",
     "play_wav",
+    "preprocess_mic_pcm",
     "read_wav_mono_f32",
     "record_push_to_talk",
     "run_stt_in_process",

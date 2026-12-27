@@ -82,9 +82,9 @@ Implement the `VadGatekeeper`, `SttWorker`, and `TtsSynthesizer` protocols to pl
 | :--- | :--- | :--- | :--- |
 | **`4gb`** *(default)* | `moonshine-tiny` (INT8) | `piper-lessac` (`16 kHz` INT8) | Transient subprocess (`0 MB` retained) |
 | **`8gb`** | `whisper-base` (INT8) | `piper-kristin-medium` (`22.05 kHz` INT8) | Transient subprocess (`0 MB` retained) |
-| **`12-16gb` / `16gb+`** | `whisper-distil-small` (INT8) | `kokoro-en` (`24 kHz` Kokoro-82M INT8) | Opt-in warm STT (`WarmSttWorker`) + streaming playback |
+| **`12-16gb` / `16gb+`** | `parakeet-tdt-0.6b-v3` (INT8) | `kokoro-onnx` (`24 kHz` full G2P, `0` OOV) | Opt-in warm STT (`WarmSttWorker`) + mic cleanup + streaming playback |
 
-Additional exports: `SherpaOnnxTts` (auto-detecting Kokoro vs Piper VITS; `PiperOnnxTts` retained as alias), `WarmSttWorker`, `StreamingAudioPlayer`, `normalize_pcm16_wav`, `clean_for_speech`, `record_push_to_talk`, and `play_wav`.
+Install optional full-G2P Kokoro support with `pip install "nadia-voice[kokoro]"`. Additional exports: `SherpaOnnxTts` (`kokoro_onnx` / `kokoro` / `vits`; `PiperOnnxTts` retained as alias), `WarmSttWorker`, `StreamingAudioPlayer`, `preprocess_mic_pcm`, `normalize_pcm16_wav`, `normalize_text_for_speech`, `clean_for_speech`, `record_push_to_talk`, and `play_wav`.
 
 ## Test
 

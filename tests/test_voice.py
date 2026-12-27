@@ -85,8 +85,9 @@ def test_tiered_voice_profiles_and_helpers(tmp_path) -> None:
     assert p8["tts_id"] == "piper-kristin-medium"
 
     p16 = select_voice_profile("16gb+")
-    assert p16["stt_id"] == "whisper-distil-small"
-    assert p16["tts_id"] == "kokoro-en"
+    assert p16["stt_id"] == "parakeet-tdt-0.6b-v3"
+    assert p16["stt_engine"] == "nemo_transducer"
+    assert p16["tts_id"] in {"kokoro-onnx", "kokoro-en"}
     assert p16["keep_stt_warm"] is True
 
     assert clean_for_speech("**Hello** [1] — check [Madrid](https://example.com)!") == (
@@ -96,13 +97,18 @@ def test_tiered_voice_profiles_and_helpers(tmp_path) -> None:
     assert infer_stt_engine("sherpa-onnx-whisper-distil-small.en") == "whisper"
     assert infer_stt_engine("sherpa-onnx-moonshine-tiny-en-int8") == "moonshine"
     assert infer_stt_engine("sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8") == "nemo_ctc"
+    assert infer_stt_engine("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8") == "nemo_transducer"
 
     kokoro_dir = tmp_path / "kokoro"
     kokoro_dir.mkdir()
     (kokoro_dir / "voices.bin").write_bytes(b"stub")
+    ko_dir = tmp_path / "kokoro_onnx"
+    ko_dir.mkdir()
+    (ko_dir / "voices-v1.0.bin").write_bytes(b"stub")
     vits_dir = tmp_path / "vits"
     vits_dir.mkdir()
     assert detect_tts_engine(kokoro_dir) == "kokoro"
+    assert detect_tts_engine(ko_dir) == "kokoro_onnx"
     assert detect_tts_engine(vits_dir) == "vits"
 
     quiet = (np.sin(np.linspace(0, 40, 8000)) * 1200).astype(np.int16)
@@ -138,3 +144,19 @@ def test_normalize_text_for_speech() -> None:
     mcu = normalize_text_for_speech("She starred in *Black Widow* (MCU) and **Thunderbolts**.")
     assert "*" not in mcu
     assert "M C U" in mcu
+    assert "B and B" in normalize_text_for_speech("Book a B&B tonight.")
+
+
+def test_preprocess_mic_pcm_trims_silence_and_click() -> None:
+    import numpy as np
+
+    from nadia_voice import preprocess_mic_pcm
+
+    sr = 16000
+    sil = np.zeros(int(sr * 0.5), dtype=np.int16)
+    t = np.linspace(0, 0.6, int(sr * 0.6), endpoint=False)
+    tone = (np.sin(2 * np.pi * 440 * t) * 2000).astype(np.int16)
+    raw = np.concatenate([sil, tone, sil])
+    cleaned = preprocess_mic_pcm(raw, sample_rate=sr, trim_tail_click_ms=80)
+    assert len(cleaned) < len(raw)
+    assert int(np.max(np.abs(cleaned))) > 10000
