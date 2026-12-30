@@ -44,13 +44,23 @@ from nadia_voice.tts import (
     split_sentences,
 )
 from nadia_voice.vad import SileroVadGatekeeper, read_wav_mono_f32
+from nadia_voice.wakeword import (
+    BargeInController,
+    WakeWordConfig,
+    WakeWordDetection,
+    WakeWordDetector,
+)
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
+    "BargeInController",
     "KOKORO_VOICES",
     "PIPER_VOICES",
     "SIDECAR_SPECS",
+    "WakeWordConfig",
+    "WakeWordDetection",
+    "WakeWordDetector",
     "LocalVoiceOrchestrator",
     "PiperOnnxTts",
     "SherpaOnnxTts",
