@@ -9,9 +9,13 @@ from nadia_voice.mic import (
     write_pcm16_wav,
 )
 from nadia_voice.models import (
+    KOKORO_VOICES,
+    PIPER_VOICES,
     SIDECAR_SPECS,
     VoiceSidecarManager,
     default_sidecars_dir,
+    list_voice_presets,
+    resolve_voice_target,
     select_voice_profile,
 )
 from nadia_voice.orchestrator import LocalVoiceOrchestrator
@@ -41,9 +45,11 @@ from nadia_voice.tts import (
 )
 from nadia_voice.vad import SileroVadGatekeeper, read_wav_mono_f32
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
+    "KOKORO_VOICES",
+    "PIPER_VOICES",
     "SIDECAR_SPECS",
     "LocalVoiceOrchestrator",
     "PiperOnnxTts",
@@ -65,12 +71,14 @@ __all__ = [
     "detect_tts_engine",
     "evaluate_voice_loop_gate",
     "infer_stt_engine",
+    "list_voice_presets",
     "normalize_pcm16_wav",
     "normalize_text_for_speech",
     "play_wav",
     "preprocess_mic_pcm",
     "read_wav_mono_f32",
     "record_push_to_talk",
+    "resolve_voice_target",
     "run_stt_in_process",
     "select_voice_profile",
     "split_sentences",

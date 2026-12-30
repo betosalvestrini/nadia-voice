@@ -64,6 +64,26 @@ PIPER_AMY_MEDIUM_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     "vits-piper-en_US-amy-medium.tar.bz2"
 )
+PIPER_RYAN_LOW_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_US-ryan-low.tar.bz2"
+)
+PIPER_ALAN_LOW_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_GB-alan-low.tar.bz2"
+)
+PIPER_RYAN_MEDIUM_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_US-ryan-medium.tar.bz2"
+)
+PIPER_JOE_MEDIUM_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_US-joe-medium.tar.bz2"
+)
+PIPER_ALAN_MEDIUM_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "vits-piper-en_GB-alan-medium.tar.bz2"
+)
 KOKORO_EN_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
     "kokoro-int8-multi-lang-v1_0.tar.bz2"
@@ -105,6 +125,33 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "vits",
         "needs_lexicon": True,
         "min_tier": "4gb",
+        "gender": "female",
+        "accent": "en-US",
+        "disk_mb": 16,
+    },
+    "piper-ryan-low": {
+        "url": PIPER_RYAN_LOW_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_US-ryan-low",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "4gb",
+        "gender": "male",
+        "accent": "en-US",
+        "disk_mb": 20,
+    },
+    "piper-alan-low": {
+        "url": PIPER_ALAN_LOW_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_GB-alan-low",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "4gb",
+        "gender": "male",
+        "accent": "en-GB",
+        "disk_mb": 20,
     },
     # --- Upgraded STT sidecars (8 GB / 16 GB+) ---
     "moonshine-base": {
@@ -164,6 +211,9 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "vits",
         "needs_lexicon": True,
         "min_tier": "8gb",
+        "gender": "female",
+        "accent": "en-US",
+        "disk_mb": 22,
     },
     "piper-amy-medium": {
         "url": PIPER_AMY_MEDIUM_URL,
@@ -173,6 +223,45 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "vits",
         "needs_lexicon": True,
         "min_tier": "8gb",
+        "gender": "female",
+        "accent": "en-US",
+        "disk_mb": 63,
+    },
+    "piper-ryan-medium": {
+        "url": PIPER_RYAN_MEDIUM_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_US-ryan-medium",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "8gb",
+        "gender": "male",
+        "accent": "en-US",
+        "disk_mb": 63,
+    },
+    "piper-joe-medium": {
+        "url": PIPER_JOE_MEDIUM_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_US-joe-medium",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "8gb",
+        "gender": "male",
+        "accent": "en-US",
+        "disk_mb": 63,
+    },
+    "piper-alan-medium": {
+        "url": PIPER_ALAN_MEDIUM_URL,
+        "archive": True,
+        "dir_name": "vits-piper-en_GB-alan-medium",
+        "kind": "tts",
+        "engine": "vits",
+        "needs_lexicon": True,
+        "min_tier": "8gb",
+        "gender": "male",
+        "accent": "en-GB",
+        "disk_mb": 63,
     },
     "kokoro-en": {
         "url": KOKORO_EN_URL,
@@ -182,6 +271,9 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "kokoro",
         "needs_lexicon": False,
         "min_tier": "12-16gb",
+        "gender": "multi",
+        "accent": "multi",
+        "disk_mb": 130,
     },
     "kokoro-onnx": {
         "archive": False,
@@ -194,6 +286,9 @@ SIDECAR_SPECS: dict[str, dict[str, Any]] = {
         "engine": "kokoro_onnx",
         "needs_lexicon": False,
         "min_tier": "12-16gb",
+        "gender": "multi",
+        "accent": "multi",
+        "disk_mb": 115,
     },
 }
 
@@ -207,12 +302,175 @@ def _has_kokoro_onnx() -> bool:
         return False
 
 
+# Built-in voices bundled inside Kokoro voices-v1.0.bin (0 extra RAM / 0 extra disk).
+KOKORO_VOICES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "af_heart",
+        "name": "Heart (Warm US)",
+        "gender": "female",
+        "accent": "en-US",
+        "speaker_id": 0,
+    },
+    {
+        "id": "af_bella",
+        "name": "Bella (Clear US)",
+        "gender": "female",
+        "accent": "en-US",
+        "speaker_id": 1,
+    },
+    {
+        "id": "af_sarah",
+        "name": "Sarah (Soft US)",
+        "gender": "female",
+        "accent": "en-US",
+        "speaker_id": 2,
+    },
+    {
+        "id": "af_nova",
+        "name": "Nova (Bright US)",
+        "gender": "female",
+        "accent": "en-US",
+        "speaker_id": 3,
+    },
+    {
+        "id": "bf_emma",
+        "name": "Emma (British)",
+        "gender": "female",
+        "accent": "en-GB",
+        "speaker_id": 4,
+    },
+    {
+        "id": "bf_isabella",
+        "name": "Isabella (Calm British)",
+        "gender": "female",
+        "accent": "en-GB",
+        "speaker_id": 5,
+    },
+    {
+        "id": "am_michael",
+        "name": "Michael (Warm US)",
+        "gender": "male",
+        "accent": "en-US",
+        "speaker_id": 6,
+    },
+    {
+        "id": "am_adam",
+        "name": "Adam (Deep US)",
+        "gender": "male",
+        "accent": "en-US",
+        "speaker_id": 7,
+    },
+    {
+        "id": "am_fenrir",
+        "name": "Fenrir (Crisp US)",
+        "gender": "male",
+        "accent": "en-US",
+        "speaker_id": 8,
+    },
+    {
+        "id": "am_echo",
+        "name": "Echo (Smooth US)",
+        "gender": "male",
+        "accent": "en-US",
+        "speaker_id": 9,
+    },
+    {
+        "id": "bm_george",
+        "name": "George (British)",
+        "gender": "male",
+        "accent": "en-GB",
+        "speaker_id": 10,
+    },
+    {
+        "id": "bm_lewis",
+        "name": "Lewis (Calm British)",
+        "gender": "male",
+        "accent": "en-GB",
+        "speaker_id": 11,
+    },
+)
+
+PIPER_VOICES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "piper-lessac",
+        "name": "Lessac (Light US)",
+        "gender": "female",
+        "accent": "en-US",
+        "min_tier": "4gb",
+        "disk_mb": 16,
+    },
+    {
+        "id": "piper-ryan-low",
+        "name": "Ryan (Light US)",
+        "gender": "male",
+        "accent": "en-US",
+        "min_tier": "4gb",
+        "disk_mb": 20,
+    },
+    {
+        "id": "piper-alan-low",
+        "name": "Alan (Light British)",
+        "gender": "male",
+        "accent": "en-GB",
+        "min_tier": "4gb",
+        "disk_mb": 20,
+    },
+    {
+        "id": "piper-kristin-medium",
+        "name": "Kristin (Medium US)",
+        "gender": "female",
+        "accent": "en-US",
+        "min_tier": "8gb",
+        "disk_mb": 22,
+    },
+    {
+        "id": "piper-amy-medium",
+        "name": "Amy (Medium US)",
+        "gender": "female",
+        "accent": "en-US",
+        "min_tier": "8gb",
+        "disk_mb": 63,
+    },
+    {
+        "id": "piper-ryan-medium",
+        "name": "Ryan (Medium US)",
+        "gender": "male",
+        "accent": "en-US",
+        "min_tier": "8gb",
+        "disk_mb": 63,
+    },
+    {
+        "id": "piper-joe-medium",
+        "name": "Joe (Medium US)",
+        "gender": "male",
+        "accent": "en-US",
+        "min_tier": "8gb",
+        "disk_mb": 63,
+    },
+    {
+        "id": "piper-alan-medium",
+        "name": "Alan (Medium British)",
+        "gender": "male",
+        "accent": "en-GB",
+        "min_tier": "8gb",
+        "disk_mb": 63,
+    },
+)
+
+_KOKORO_VOICE_MAP: dict[str, dict[str, Any]] = {v["id"]: v for v in KOKORO_VOICES}
+_PIPER_VOICE_MAP: dict[str, dict[str, Any]] = {v["id"]: v for v in PIPER_VOICES}
+
 _TTS_AUTO_PREFERENCE: tuple[str, ...] = (
     "kokoro-onnx",
     "kokoro-en",
     "piper-amy-medium",
     "piper-kristin-medium",
+    "piper-ryan-medium",
+    "piper-joe-medium",
+    "piper-alan-medium",
     "piper-lessac",
+    "piper-ryan-low",
+    "piper-alan-low",
 )
 
 _STT_AUTO_PREFERENCE: tuple[str, ...] = (
@@ -227,10 +485,11 @@ _STT_AUTO_PREFERENCE: tuple[str, ...] = (
 )
 
 
-def select_voice_profile(ram_tier: str) -> dict[str, Any]:
+def select_voice_profile(ram_tier: str, gender: str = "female") -> dict[str, Any]:
     """Select the recommended STT/TTS sidecars and residency policy for a RAM tier."""
     tier = ram_tier.strip().lower()
-    if tier in {"12-16gb", "16gb", "16gb+"}:
+    norm_gender = "male" if str(gender).strip().lower() == "male" else "female"
+    if tier in {"12-16gb", "16gb", "16gb+", "32gb", "64gb+"}:
         use_ko = _has_kokoro_onnx()
         return {
             "ram_tier": tier,
@@ -238,6 +497,8 @@ def select_voice_profile(ram_tier: str) -> dict[str, Any]:
             "stt_engine": "nemo_transducer",
             "tts_id": "kokoro-onnx" if use_ko else "kokoro-en",
             "tts_engine": "kokoro_onnx" if use_ko else "kokoro",
+            "voice": "am_michael" if norm_gender == "male" else "af_heart",
+            "gender": norm_gender,
             "keep_stt_warm": True,
         }
     if tier == "8gb":
@@ -245,18 +506,196 @@ def select_voice_profile(ram_tier: str) -> dict[str, Any]:
             "ram_tier": tier,
             "stt_id": "whisper-base",
             "stt_engine": "whisper",
-            "tts_id": "piper-kristin-medium",
+            "tts_id": "piper-ryan-medium" if norm_gender == "male" else "piper-kristin-medium",
             "tts_engine": "vits",
+            "voice": "piper-ryan-medium" if norm_gender == "male" else "piper-kristin-medium",
+            "gender": norm_gender,
             "keep_stt_warm": False,
         }
-    # Preserve the original 4 GB minimal default strictly unchanged.
+    # Preserve the original 4 GB minimal default strictly unchanged (male adds ryan-low).
+    tts_4gb = "piper-ryan-low" if norm_gender == "male" else "piper-lessac"
     return {
         "ram_tier": "4gb",
         "stt_id": "moonshine-tiny",
         "stt_engine": "moonshine",
-        "tts_id": "piper-lessac",
+        "tts_id": tts_4gb,
         "tts_engine": "vits",
+        "voice": tts_4gb,
+        "gender": norm_gender,
         "keep_stt_warm": False,
+    }
+
+
+def list_voice_presets(
+    mgr: VoiceSidecarManager,
+    ram_tier: str = "4gb",
+) -> list[dict[str, Any]]:
+    """Return lightweight voice presets with installation state and extra RAM cost."""
+    presets: list[dict[str, Any]] = []
+    ko_onnx_installed = mgr.resolve_tts_dir("kokoro-onnx") is not None and _has_kokoro_onnx()
+    ko_en_installed = mgr.resolve_tts_dir("kokoro-en") is not None
+    ko_installed = ko_onnx_installed or ko_en_installed
+    ko_sidecar = (
+        "kokoro-onnx" if ko_onnx_installed else ("kokoro-en" if ko_en_installed else "kokoro-onnx")
+    )
+    ko_engine = "kokoro_onnx" if ko_onnx_installed else "kokoro"
+    tier_low = ram_tier.strip().lower()
+    show_kokoro = ko_installed or tier_low in {"12-16gb", "16gb", "16gb+", "32gb", "64gb+"}
+
+    if show_kokoro:
+        for v in KOKORO_VOICES:
+            presets.append(
+                {
+                    "id": v["id"],
+                    "name": v["name"],
+                    "gender": v["gender"],
+                    "accent": v["accent"],
+                    "engine": ko_engine,
+                    "tts_sidecar": ko_sidecar,
+                    "kokoro_voice": v["id"],
+                    "speaker_id": int(v["speaker_id"]),
+                    "min_tier": "12-16gb",
+                    "installed": ko_installed,
+                    "disk_mb": 0 if ko_installed else 115,
+                    "extra_ram_mb": 0,
+                }
+            )
+
+    for v in PIPER_VOICES:
+        sid = str(v["id"])
+        installed = mgr.resolve_tts_dir(sid) is not None
+        presets.append(
+            {
+                "id": sid,
+                "name": v["name"],
+                "gender": v["gender"],
+                "accent": v["accent"],
+                "engine": "vits",
+                "tts_sidecar": sid,
+                "kokoro_voice": None,
+                "speaker_id": 0,
+                "min_tier": v["min_tier"],
+                "installed": installed,
+                "disk_mb": 0 if installed else int(v["disk_mb"]),
+                "extra_ram_mb": 0,
+            }
+        )
+    return presets
+
+
+def resolve_voice_target(
+    mgr: VoiceSidecarManager,
+    ram_tier: str,
+    *,
+    voice_id: str = "auto",
+    gender: str = "female",
+    tts_choice: str = "auto",
+) -> dict[str, Any]:
+    """Resolve (tts_dir, tts_sidecar, voice, speaker_id, gender) with zero duplicate RAM."""
+    norm_gender = "male" if str(gender).strip().lower() == "male" else "female"
+    vid = (voice_id or "auto").strip().lower()
+    tchoice = (tts_choice or "auto").strip().lower()
+
+    if vid in _KOKORO_VOICE_MAP:
+        meta = _KOKORO_VOICE_MAP[vid]
+        ko_dir = mgr.resolve_tts_dir("kokoro-onnx") if _has_kokoro_onnx() else None
+        ko_sidecar = "kokoro-onnx"
+        if ko_dir is None:
+            ko_dir = mgr.resolve_tts_dir("kokoro-en")
+            ko_sidecar = "kokoro-en"
+        return {
+            "tts_dir": ko_dir,
+            "tts_sidecar": ko_sidecar,
+            "voice": vid,
+            "speaker_id": int(meta["speaker_id"]),
+            "gender": str(meta["gender"]),
+        }
+
+    if vid in _PIPER_VOICE_MAP:
+        meta = _PIPER_VOICE_MAP[vid]
+        return {
+            "tts_dir": mgr.resolve_tts_dir(vid),
+            "tts_sidecar": vid,
+            "voice": vid,
+            "speaker_id": 0,
+            "gender": str(meta["gender"]),
+        }
+
+    if tchoice != "auto":
+        t_dir = mgr.resolve_tts_dir(tchoice)
+        spec = SIDECAR_SPECS.get(tchoice) or {}
+        if tchoice in {"kokoro-onnx", "kokoro-en"}:
+            default_kv = "am_michael" if norm_gender == "male" else "af_heart"
+            return {
+                "tts_dir": t_dir,
+                "tts_sidecar": tchoice,
+                "voice": default_kv,
+                "speaker_id": int(_KOKORO_VOICE_MAP[default_kv]["speaker_id"]),
+                "gender": norm_gender,
+            }
+        return {
+            "tts_dir": t_dir,
+            "tts_sidecar": tchoice,
+            "voice": tchoice,
+            "speaker_id": 0,
+            "gender": str(spec.get("gender") or norm_gender),
+        }
+
+    # Auto mode: prefer Kokoro (zero extra RAM for male/female switching) if installed.
+    ko_dir = mgr.resolve_tts_dir("kokoro-onnx") if _has_kokoro_onnx() else None
+    if ko_dir is not None:
+        default_kv = "am_michael" if norm_gender == "male" else "af_heart"
+        return {
+            "tts_dir": ko_dir,
+            "tts_sidecar": "kokoro-onnx",
+            "voice": default_kv,
+            "speaker_id": int(_KOKORO_VOICE_MAP[default_kv]["speaker_id"]),
+            "gender": norm_gender,
+        }
+    ko_en_dir = mgr.resolve_tts_dir("kokoro-en")
+    if ko_en_dir is not None:
+        default_kv = "am_michael" if norm_gender == "male" else "af_heart"
+        return {
+            "tts_dir": ko_en_dir,
+            "tts_sidecar": "kokoro-en",
+            "voice": default_kv,
+            "speaker_id": int(_KOKORO_VOICE_MAP[default_kv]["speaker_id"]),
+            "gender": norm_gender,
+        }
+
+    # Next prefer installed Piper voice matching requested gender.
+    prof = select_voice_profile(ram_tier, gender=norm_gender)
+    preferred_piper = str(prof["tts_id"])
+    if preferred_piper in _PIPER_VOICE_MAP:
+        p_dir = mgr.resolve_tts_dir(preferred_piper)
+        if p_dir is not None:
+            return {
+                "tts_dir": p_dir,
+                "tts_sidecar": preferred_piper,
+                "voice": preferred_piper,
+                "speaker_id": 0,
+                "gender": norm_gender,
+            }
+    for pv in PIPER_VOICES:
+        if pv["gender"] == norm_gender:
+            p_dir = mgr.resolve_tts_dir(str(pv["id"]))
+            if p_dir is not None:
+                return {
+                    "tts_dir": p_dir,
+                    "tts_sidecar": str(pv["id"]),
+                    "voice": str(pv["id"]),
+                    "speaker_id": 0,
+                    "gender": norm_gender,
+                }
+
+    # Final fallback: any installed TTS dir.
+    any_dir = mgr.resolve_tts_dir("auto")
+    return {
+        "tts_dir": any_dir,
+        "tts_sidecar": preferred_piper,
+        "voice": any_dir.name if any_dir is not None else preferred_piper,
+        "speaker_id": 0,
+        "gender": norm_gender,
     }
 
 

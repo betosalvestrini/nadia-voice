@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from nadia_voice import VoicePipelineConfig, evaluate_voice_loop_gate
 
 
@@ -179,3 +181,91 @@ def test_split_sentences_early_first_phrase_word_boundary() -> None:
     chunks_default = list(split_sentences(tokens, early_first_clause=False))
     assert len(chunks_default) == 1
     assert chunks_default[0] == long_no_comma
+
+
+def test_multivoice_presets_and_gender_resolution(tmp_path: Path) -> None:
+    from nadia_voice import (
+        KOKORO_VOICES,
+        PIPER_VOICES,
+        VoiceSidecarManager,
+        list_voice_presets,
+        resolve_voice_target,
+        select_voice_profile,
+    )
+
+    # 4 GB defaults stay lightweight; male picks ryan-low.
+    assert select_voice_profile("4gb", gender="female")["tts_id"] == "piper-lessac"
+    assert select_voice_profile("4gb", gender="male")["tts_id"] == "piper-ryan-low"
+    assert select_voice_profile("8gb", gender="female")["tts_id"] == "piper-kristin-medium"
+    assert select_voice_profile("8gb", gender="male")["tts_id"] == "piper-ryan-medium"
+    assert select_voice_profile("16gb", gender="male")["voice"] == "am_michael"
+    assert select_voice_profile("16gb", gender="female")["voice"] == "af_heart"
+
+    mgr = VoiceSidecarManager(sidecars_dir=tmp_path)
+    # Create stub Piper male voice directory.
+    ryan_dir = tmp_path / "vits-piper-en_US-ryan-low"
+    ryan_dir.mkdir()
+    (ryan_dir / "model.onnx").write_bytes(b"stub")
+
+    presets = list_voice_presets(mgr, ram_tier="4gb")
+    assert len(presets) == len(PIPER_VOICES)
+    by_id = {p["id"]: p for p in presets}
+    assert by_id["piper-ryan-low"]["installed"] is True
+    assert by_id["piper-lessac"]["installed"] is False
+    assert by_id["piper-ryan-low"]["gender"] == "male"
+    assert by_id["piper-ryan-low"]["extra_ram_mb"] == 0
+
+    # Auto male resolves to installed piper-ryan-low on 4 GB host.
+    resolved = resolve_voice_target(mgr, "4gb", voice_id="auto", gender="male")
+    assert resolved["tts_dir"] == ryan_dir
+    assert resolved["voice"] == "piper-ryan-low"
+
+    # Kokoro presets appear on 16gb tier with 0 extra RAM.
+    presets_16 = list_voice_presets(mgr, ram_tier="16gb")
+    assert len(presets_16) == len(KOKORO_VOICES) + len(PIPER_VOICES)
+    ko_dir = tmp_path / "kokoro-onnx-v1_0"
+    ko_dir.mkdir()
+    (ko_dir / "kokoro-v1.0.int8.onnx").write_bytes(b"stub")
+    (ko_dir / "voices-v1.0.bin").write_bytes(b"stub")
+    res_male = resolve_voice_target(mgr, "16gb", voice_id="am_adam", gender="male")
+    assert res_male["voice"] == "am_adam"
+    assert res_male["gender"] == "male"
+    assert res_male["speaker_id"] == 7
+
+
+def test_kokoro_early_clause_and_zero_reload_voice_override(tmp_path: Path) -> None:
+    from nadia_voice import SherpaOnnxTts, split_sentences
+
+    text = "Sure thing, I can check the weather and set a timer for you."
+    tokens = [w + " " for w in text.split()]
+    chunks = list(
+        split_sentences(
+            tokens,
+            early_first_clause=True,
+            first_chunk_max_chars=26,
+            clause_min_chars=10,
+            clause_trigger_len=12,
+            first_chunk_min_cut=14,
+        )
+    )
+    assert len(chunks) >= 2
+    assert chunks[0] == "Sure thing,"
+
+    calls: list[str] = []
+
+    class _FakeKokoro:
+        def create(self, spoken: str, voice: str, speed: float, lang: str = "en-us"):
+            calls.append(f"{voice}:{speed}")
+            return [0.0] * 240, 24000
+
+    tts = SherpaOnnxTts(model_dir=tmp_path, engine="kokoro_onnx", voice="af_heart")
+    tts._tts = _FakeKokoro()
+    _, _, metrics = tts.synthesize_stream(
+        ["Hello there, ", "how can I help you today?"],
+        voice="am_michael",
+        speed=1.1,
+    )
+    assert metrics["engine"] == "kokoro_onnx"
+    assert metrics["voice"] == "am_michael"
+    assert all(c == "am_michael:1.1" for c in calls)
+    assert len(calls) >= 1
